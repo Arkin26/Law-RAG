@@ -19,26 +19,50 @@ def get_reranker() -> CrossEncoder:
     return _reranker
 
 
-def _rerank_sync(query: str, candidates: list[dict], top_k: int) -> list[dict]:
+def rerank_with_mmr(query: str, candidates: list[dict], top_k: int = 5) -> list[dict]:
+    """
+    Score all candidates with cross-encoder, then select top_k using MMR
+    to guarantee document diversity across results.
+    """
+    if not candidates:
+        return []
+
     reranker = get_reranker()
     pairs = [(query, str(candidate.get("text", ""))) for candidate in candidates]
     scores = reranker.predict(pairs)
 
-    ranked = sorted(
+    scored = sorted(
         zip(candidates, scores, strict=True),
         key=lambda item: float(item[1]),
         reverse=True,
     )
-    results: list[dict] = []
-    for candidate, score in ranked[:top_k]:
+
+    selected: list[dict] = []
+    represented_docs: set[str] = set()
+    remaining = list(scored)
+
+    while len(selected) < top_k and remaining:
+        pick_index = None
+        for index, (candidate, score) in enumerate(remaining):
+            doc_id = str(candidate.get("document_id", ""))
+            if doc_id not in represented_docs:
+                pick_index = index
+                break
+
+        if pick_index is None:
+            pick_index = 0
+
+        candidate, score = remaining.pop(pick_index)
         enriched = dict(candidate)
         enriched["score"] = float(score)
-        results.append(enriched)
-    return results
+        selected.append(enriched)
+        represented_docs.add(str(candidate.get("document_id", "")))
+
+    return selected
 
 
 async def rerank(query: str, candidates: list[dict], top_k: int = 5) -> list[dict]:
     loop = asyncio.get_event_loop()
     return await loop.run_in_executor(
-        None, partial(_rerank_sync, query, candidates, top_k)
+        None, partial(rerank_with_mmr, query, candidates, top_k)
     )

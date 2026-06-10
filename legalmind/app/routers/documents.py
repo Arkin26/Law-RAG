@@ -3,13 +3,14 @@ import uuid
 from pathlib import Path
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from loguru import logger
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
 from app.database import get_db
+from app.models.case import Case
 from app.models.document import Document, DocumentStatus
 from app.schemas.document import (
     DocumentDetail,
@@ -19,7 +20,11 @@ from app.schemas.document import (
 from app.services.chunker import chunk_pages
 from app.services.embedder import embed_texts
 from app.services.pdf_parser import parse_pdf
-from app.services.vector_store import delete_document_vectors, upsert_chunks
+from app.services.vector_store import (
+    count_chunks_for_document,
+    delete_document_vectors,
+    upsert_chunks,
+)
 
 router = APIRouter(prefix="/documents", tags=["documents"])
 settings = get_settings()
@@ -34,11 +39,19 @@ def _ensure_storage_dir() -> Path:
 @router.post("/upload", response_model=DocumentUploadResponse)
 async def upload_document(
     file: UploadFile = File(...),
-    tenant_id: str = "default",
+    case_id: UUID = Form(...),
+    tenant_id: str = Form("default"),
     db: AsyncSession = Depends(get_db),
 ) -> DocumentUploadResponse:
     if not file.filename or not file.filename.lower().endswith(".pdf"):
         raise HTTPException(status_code=400, detail="Only PDF files are supported")
+
+    case_result = await db.execute(
+        select(Case).where(Case.id == case_id, Case.tenant_id == tenant_id)
+    )
+    case = case_result.scalar_one_or_none()
+    if case is None:
+        raise HTTPException(status_code=404, detail="Case not found")
 
     content = await file.read()
     if not content:
@@ -53,6 +66,7 @@ async def upload_document(
     document = Document(
         id=document_id,
         tenant_id=tenant_id,
+        case_id=case_id,
         filename=stored_filename,
         original_filename=file.filename,
         file_path=str(file_path),
@@ -71,11 +85,12 @@ async def upload_document(
         chunks = chunk_pages(pages)
         texts = [str(chunk["text"]) for chunk in chunks]
         embeddings = await embed_texts(texts)
-        upsert_chunks(chunks, embeddings, document_id, tenant_id)
+        upsert_chunks(chunks, embeddings, document_id, tenant_id, case_id)
 
         document.status = DocumentStatus.READY
         document.page_count = len(pages)
         document.chunk_count = len(chunks)
+        case.document_count += 1
         await db.commit()
         await db.refresh(document)
     except Exception as exc:
@@ -98,24 +113,27 @@ async def upload_document(
 @router.get("", response_model=DocumentListResponse)
 async def list_documents(
     tenant_id: str = "default",
+    case_id: UUID | None = None,
     db: AsyncSession = Depends(get_db),
 ) -> DocumentListResponse:
-    result = await db.execute(
-        select(Document)
-        .where(Document.tenant_id == tenant_id)
-        .order_by(Document.created_at.desc())
+    query = select(Document).where(Document.tenant_id == tenant_id)
+    count_query = select(func.count()).select_from(Document).where(
+        Document.tenant_id == tenant_id
     )
+    if case_id is not None:
+        query = query.where(Document.case_id == case_id)
+        count_query = count_query.where(Document.case_id == case_id)
+
+    result = await db.execute(query.order_by(Document.created_at.desc()))
     documents = result.scalars().all()
-    total_result = await db.execute(
-        select(func.count())
-        .select_from(Document)
-        .where(Document.tenant_id == tenant_id)
-    )
-    total = total_result.scalar_one()
-    return DocumentListResponse(
-        documents=[DocumentDetail.model_validate(doc) for doc in documents],
-        total=total,
-    )
+    total = (await db.execute(count_query)).scalar_one()
+    document_details = []
+    for doc in documents:
+        detail = DocumentDetail.model_validate(doc)
+        detail.chunk_count_in_qdrant = await count_chunks_for_document(doc.id)
+        document_details.append(detail)
+
+    return DocumentListResponse(documents=document_details, total=total)
 
 
 @router.get("/{document_id}", response_model=DocumentDetail)
@@ -133,7 +151,10 @@ async def get_document(
     document = result.scalar_one_or_none()
     if document is None:
         raise HTTPException(status_code=404, detail="Document not found")
-    return DocumentDetail.model_validate(document)
+
+    detail = DocumentDetail.model_validate(document)
+    detail.chunk_count_in_qdrant = await count_chunks_for_document(document.id)
+    return detail
 
 
 @router.delete("/{document_id}")
@@ -152,6 +173,9 @@ async def delete_document(
     if document is None:
         raise HTTPException(status_code=404, detail="Document not found")
 
+    case_result = await db.execute(select(Case).where(Case.id == document.case_id))
+    case = case_result.scalar_one_or_none()
+
     delete_document_vectors(document_id)
 
     file_path = Path(document.file_path)
@@ -159,5 +183,7 @@ async def delete_document(
         os.remove(file_path)
 
     await db.delete(document)
+    if case is not None and case.document_count > 0:
+        case.document_count -= 1
     await db.commit()
     return {"message": "Document deleted successfully"}

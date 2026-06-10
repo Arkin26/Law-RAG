@@ -8,6 +8,7 @@ from qdrant_client import QdrantClient
 
 from app.config import get_settings
 from app.main import app, lifespan
+from tests.conftest import create_test_case
 from app.services.chunker import chunk_pages
 from app.services.embedder import embed_texts, get_embedder, init_embedder
 from app.services.pdf_parser import parse_pdf
@@ -105,7 +106,8 @@ async def test_4_vector_store_upsert_and_count():
         for i in range(10)
     ]
     embeddings = np.random.rand(10, 384).astype(np.float32)
-    upsert_chunks(chunks, embeddings, document_id, "default")
+    case_id = uuid.uuid4()
+    upsert_chunks(chunks, embeddings, document_id, "default", case_id)
 
     after = client.count(collection_name=settings.qdrant_collection, exact=True).count
     assert after == before + 10
@@ -130,10 +132,12 @@ async def test_4_vector_store_upsert_and_count():
 @pytest.mark.asyncio
 async def test_5_upload_document_end_to_end(http_client: AsyncClient):
     """POST /documents/upload ingests PDF through full pipeline."""
+    case_id = await create_test_case(http_client)
     sample_pdf = _get_sample_pdf()
     with sample_pdf.open("rb") as pdf_file:
         response = await http_client.post(
             "/documents/upload",
+            data={"case_id": case_id},
             files={"file": (sample_pdf.name, pdf_file, "application/pdf")},
         )
 
@@ -158,8 +162,10 @@ async def test_5_upload_document_end_to_end(http_client: AsyncClient):
 @pytest.mark.asyncio
 async def test_6_upload_non_pdf_returns_400(http_client: AsyncClient):
     """Uploading a non-PDF file returns 400."""
+    case_id = await create_test_case(http_client)
     response = await http_client.post(
         "/documents/upload",
+        data={"case_id": case_id},
         files={"file": ("notes.txt", b"plain text", "text/plain")},
     )
     assert response.status_code == 400

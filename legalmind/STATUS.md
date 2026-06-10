@@ -1,20 +1,34 @@
 # Project Status
 
-**Current phase:** All phases implemented (1–5)
+**Current phase:** Case management + UI (v0.2)
 
-**Tests:** `pytest tests/ -v` → **25 passed, 2 skipped** (~30s)
+**Tests:** `pytest tests/ -v` → run full suite (~2 min excluding Docker opt-in tests)
 
-| Phase | Tests | Status |
-|-------|-------|--------|
-| Phase 1 — Scaffold & Infrastructure | 5/5 | Complete |
-| Phase 2 — Document Models & DB | 5/5 | Complete |
-| Phase 3 — PDF Ingestion Pipeline | 6/6 | Complete |
-| Phase 4 — Query Pipeline & Streaming | 6/6 | Complete |
-| Phase 5 — Production Readiness | 3/5 pass, 2 skipped | Complete (Docker tests opt-in) |
+| Phase | Status |
+|-------|--------|
+| Phase 1 — Scaffold & Infrastructure | Complete |
+| Phase 2 — Document Models & DB | Complete |
+| Phase 3 — PDF Ingestion Pipeline | Complete |
+| Phase 4 — Query Pipeline & Streaming | Complete |
+| Phase 5 — Production Readiness | Complete (Docker tests opt-in) |
+| Case Management + Frontend UI | Complete |
 
-**Skipped (opt-in):** `test_1` and `test_2` in `test_phase5.py` — run with `RUN_DOCKER_TESTS=1` (~20–40 min first build).
+**New in v0.2:**
+- `cases` table with document grouping per case
+- `POST/GET/DELETE /cases` endpoints
+- Upload requires `case_id`; queries scoped to case via Qdrant filter
+- `frontend/index.html` — Linear-style single-page UI at `/`
+- `scripts/seed_cases.py` — 3 cases, 15 reportlab PDFs
+
+**Seed data:**
+```bash
+alembic upgrade head
+python scripts/seed_cases.py
+```
+
+**Skipped (opt-in):** `test_1` and `test_2` in `test_phase5.py` — run with `RUN_DOCKER_TESTS=1`.
 
 **Before deploy:**
 - [ ] Set real `GROQ_API_KEY` in `.env`
-- [ ] Download sample legal PDFs into `storage/pdfs/sample_docs/` (optional)
-- [ ] Run `RUN_DOCKER_TESTS=1 pytest tests/test_phase5.py -v` to verify Docker image
+- [ ] Run `python scripts/seed_cases.py` for demo data
+- [ ] Open `http://localhost:8000` for the UI

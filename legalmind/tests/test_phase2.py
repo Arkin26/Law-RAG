@@ -8,6 +8,7 @@ from sqlalchemy import inspect, text
 
 from app.database import AsyncSessionLocal, engine
 from app.main import app, lifespan
+from app.models.case import Case
 from app.models.document import Document, DocumentStatus
 from app.models.query_log import QueryLog
 
@@ -39,6 +40,7 @@ async def test_1_alembic_migration_applies_cleanly():
             inspector = inspect(sync_conn)
             tables = set(inspector.get_table_names())
             assert "documents" in tables
+            assert "cases" in tables
             assert "query_logs" in tables
 
         await conn.run_sync(_check_tables)
@@ -58,10 +60,21 @@ async def test_2_list_documents_returns_empty_list(http_client: AsyncClient):
 async def test_3_document_model_fields_persist():
     """Document model fields persist and retrieve correctly."""
     doc_id = uuid.uuid4()
+    case_id = uuid.uuid4()
     async with AsyncSessionLocal() as session:
+        case = Case(
+            id=case_id,
+            tenant_id="default",
+            name="Test Persistence Case",
+            case_type="NDA",
+        )
+        session.add(case)
+        await session.flush()
+
         document = Document(
             id=doc_id,
             tenant_id="default",
+            case_id=case_id,
             filename="test_uuid_contract.pdf",
             original_filename="contract.pdf",
             file_path="./storage/pdfs/test_uuid_contract.pdf",
@@ -87,6 +100,7 @@ async def test_3_document_model_fields_persist():
         assert result.updated_at is not None
 
         await session.delete(result)
+        await session.delete(case)
         await session.commit()
 
 

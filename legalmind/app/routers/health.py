@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
 from app.database import engine, get_db
+from app.models.case import Case
 from app.models.document import Document
 from app.models.query_log import QueryLog
 
@@ -22,6 +23,7 @@ class HealthResponse(BaseModel):
 
 class MetricsResponse(BaseModel):
     total_documents: int
+    total_cases: int
     total_queries: int
     avg_retrieval_latency_ms: int
     avg_total_latency_ms: int
@@ -71,6 +73,10 @@ async def metrics(db: AsyncSession = Depends(get_db)) -> MetricsResponse:
         await db.execute(select(func.count()).select_from(Document))
     ).scalar_one()
 
+    total_cases = (
+        await db.execute(select(func.count()).select_from(Case))
+    ).scalar_one()
+
     total_queries = (
         await db.execute(select(func.count()).select_from(QueryLog))
     ).scalar_one()
@@ -98,6 +104,7 @@ async def metrics(db: AsyncSession = Depends(get_db)) -> MetricsResponse:
 
     return MetricsResponse(
         total_documents=int(total_documents),
+        total_cases=int(total_cases),
         total_queries=int(total_queries),
         avg_retrieval_latency_ms=int(avg_retrieval),
         avg_total_latency_ms=int(avg_total),

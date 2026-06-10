@@ -11,12 +11,14 @@ class DocumentDetail(BaseModel):
 
     id: UUID
     tenant_id: str
+    case_id: UUID
     filename: str
     original_filename: str
     file_path: str
     file_size_bytes: int
     page_count: int
     chunk_count: int
+    chunk_count_in_qdrant: int = 0
     status: DocumentStatus
     created_at: datetime
     updated_at: datetime

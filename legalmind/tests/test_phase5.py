@@ -11,6 +11,7 @@ from loguru import logger
 
 from app.config import get_settings
 from app.main import app, lifespan
+from tests.conftest import create_test_case
 from app.services.vector_store import count_document_points
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -165,10 +166,12 @@ async def test_4_logs_are_structured_correctly(http_client: AsyncClient):
 @pytest.mark.asyncio
 async def test_5_full_end_to_end_smoke_test(http_client: AsyncClient):
     """Upload, query, metrics, and delete flow works end-to-end."""
+    case_id = await create_test_case(http_client, name="E2E Smoke Test Case")
     sample_pdf = sorted(SAMPLE_PDF_DIR.glob("*.pdf"), key=lambda p: p.stat().st_size)[0]
     with sample_pdf.open("rb") as pdf_file:
         upload_response = await http_client.post(
             "/documents/upload",
+            data={"case_id": case_id},
             files={"file": (sample_pdf.name, pdf_file, "application/pdf")},
         )
     assert upload_response.status_code == 200
@@ -190,7 +193,7 @@ async def test_5_full_end_to_end_smoke_test(http_client: AsyncClient):
 
     query_response = await http_client.post(
         "/query",
-        json={"question": "What are the termination clauses?"},
+        json={"question": "What are the termination clauses?", "case_id": case_id},
     )
     assert query_response.status_code == 200
     query_data = query_response.json()

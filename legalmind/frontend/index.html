@@ -1,0 +1,660 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>LegalMind</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background: #FFFFFF;
+      color: #0F0F0F;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    header {
+      display: flex;
+      align-items: baseline;
+      gap: 12px;
+      padding: 20px 24px;
+      border-bottom: 1px solid #E5E7EB;
+      flex-shrink: 0;
+    }
+
+    header h1 {
+      font-size: 18px;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+    }
+
+    header span {
+      font-size: 13px;
+      color: #6B7280;
+      font-weight: 400;
+    }
+
+    .layout {
+      display: flex;
+      flex: 1;
+      overflow: hidden;
+    }
+
+    .sidebar {
+      width: 280px;
+      flex-shrink: 0;
+      border-right: 1px solid #E5E7EB;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .sidebar-header {
+      padding: 16px 20px 12px;
+      font-size: 12px;
+      font-weight: 600;
+      color: #6B7280;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    .case-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 0 8px 16px;
+    }
+
+    .case-item {
+      padding: 10px 12px;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: background 0.15s;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 2px;
+    }
+
+    .case-item:hover { background: #F9FAFB; }
+    .case-item.active { background: #F3F4F6; }
+
+    .case-item-name {
+      font-size: 14px;
+      font-weight: 500;
+      line-height: 1.4;
+      flex: 1;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .case-item-count {
+      font-size: 12px;
+      color: #6B7280;
+      background: #F3F4F6;
+      padding: 2px 8px;
+      border-radius: 6px;
+      flex-shrink: 0;
+    }
+
+    .main {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .main-content {
+      flex: 1;
+      overflow-y: auto;
+      padding: 24px 32px;
+    }
+
+    .case-header h2 {
+      font-size: 20px;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+      margin-bottom: 6px;
+    }
+
+    .case-meta {
+      font-size: 13px;
+      color: #6B7280;
+      margin-bottom: 24px;
+    }
+
+    .section-label {
+      font-size: 12px;
+      font-weight: 600;
+      color: #6B7280;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      margin-bottom: 12px;
+    }
+
+    .doc-list {
+      list-style: none;
+      margin-bottom: 32px;
+    }
+
+    .doc-list li {
+      font-size: 14px;
+      padding: 8px 0;
+      border-bottom: 1px solid #F3F4F6;
+      color: #0F0F0F;
+    }
+
+    .divider {
+      border: none;
+      border-top: 1px solid #E5E7EB;
+      margin: 24px 0;
+    }
+
+    .empty-state {
+      font-size: 14px;
+      color: #6B7280;
+      padding: 16px 0;
+    }
+
+    .error-banner {
+      background: #FEF2F2;
+      color: #991B1B;
+      font-size: 13px;
+      padding: 10px 16px;
+      border-radius: 6px;
+      margin-bottom: 16px;
+      display: none;
+    }
+
+    .error-banner.visible { display: block; }
+
+    .chat-area {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      min-height: 200px;
+    }
+
+    .message {
+      max-width: 85%;
+      font-size: 14px;
+      line-height: 1.6;
+      padding: 12px 16px;
+      border-radius: 6px;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    .message.user {
+      align-self: flex-end;
+      background: #0F0F0F;
+      color: #FFFFFF;
+    }
+
+    .message.assistant {
+      align-self: flex-start;
+      background: #F3F4F6;
+      color: #0F0F0F;
+    }
+
+    .thinking {
+      align-self: flex-start;
+      font-size: 13px;
+      color: #6B7280;
+      padding: 8px 0;
+    }
+
+    .thinking .dots::after {
+      content: '';
+      animation: dots 1.4s infinite;
+    }
+
+    @keyframes dots {
+      0%, 20% { content: '.'; }
+      40% { content: '..'; }
+      60%, 100% { content: '...'; }
+    }
+
+    .citations {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 8px;
+      align-self: flex-start;
+      max-width: 100%;
+    }
+
+    .citation-pill {
+      font-size: 12px;
+      color: #6B7280;
+      background: #FFFFFF;
+      border: 1px solid #E5E7EB;
+      border-radius: 4px;
+      padding: 4px 10px;
+    }
+
+    .suggested-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    .chip {
+      font-size: 13px;
+      color: #0F0F0F;
+      background: #FFFFFF;
+      border: 1px solid #E5E7EB;
+      border-radius: 6px;
+      padding: 6px 12px;
+      cursor: pointer;
+      transition: background 0.15s, border-color 0.15s;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+    }
+
+    .chip:hover {
+      background: #F9FAFB;
+      border-color: #D1D5DB;
+    }
+
+    .input-area {
+      border-top: 1px solid #E5E7EB;
+      padding: 16px 32px 20px;
+      flex-shrink: 0;
+    }
+
+    .input-wrapper {
+      display: flex;
+      gap: 12px;
+      align-items: flex-end;
+      background: #FFFFFF;
+      border: 1px solid #E5E7EB;
+      border-radius: 6px;
+      padding: 12px 14px;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+      transition: border-color 0.15s;
+    }
+
+    .input-wrapper:focus-within { border-color: #9CA3AF; }
+
+    textarea {
+      flex: 1;
+      border: none;
+      outline: none;
+      resize: none;
+      font-family: inherit;
+      font-size: 14px;
+      line-height: 1.5;
+      color: #0F0F0F;
+      background: transparent;
+      min-height: 24px;
+      max-height: 120px;
+    }
+
+    textarea::placeholder { color: #9CA3AF; }
+
+    button.ask-btn {
+      background: #0F0F0F;
+      color: #FFFFFF;
+      border: none;
+      border-radius: 6px;
+      padding: 8px 16px;
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: opacity 0.15s;
+      flex-shrink: 0;
+    }
+
+    button.ask-btn:hover:not(:disabled) { opacity: 0.85; }
+    button.ask-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+    .sidebar-empty {
+      padding: 16px 20px;
+      font-size: 13px;
+      color: #6B7280;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>⚖ LegalMind</h1>
+    <span>Case-aware legal document analysis</span>
+  </header>
+
+  <div class="layout">
+    <aside class="sidebar">
+      <div class="sidebar-header">Cases</div>
+      <div class="case-list" id="case-list"></div>
+    </aside>
+
+    <main class="main">
+      <div class="main-content" id="main-content">
+        <div class="error-banner" id="error-banner">Something went wrong. Please try again.</div>
+        <div id="case-panel">
+          <p class="empty-state">Select a case to get started.</p>
+        </div>
+        <hr class="divider">
+        <div class="suggested-chips" id="suggested-chips"></div>
+        <div class="chat-area" id="chat-area"></div>
+      </div>
+
+      <div class="input-area">
+        <div class="input-wrapper">
+          <textarea
+            id="question-input"
+            placeholder="Ask anything about this case..."
+            rows="1"
+            disabled
+          ></textarea>
+          <button class="ask-btn" id="ask-btn" disabled>Ask →</button>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script>
+    const DEMO_CASE_NAMES = new Set([
+      'Acme-TechCorp NDA & Confidentiality Dispute 2024',
+      'GlobalCorp Acquisition of NovaTech Inc. 2023',
+      'Sharma vs Pinnacle Tech — Employment Dispute 2024',
+    ]);
+
+    const SUGGESTED = {
+      'NDA': [
+        'What are the termination clauses?',
+        'What breach was alleged and by whom?',
+        'What are the confidentiality obligations?',
+      ],
+      'Acquisition': [
+        'What was the acquisition price?',
+        'What are the closing conditions?',
+        'What retention bonuses were offered?',
+      ],
+      'Employment Dispute': [
+        'What were the grounds for termination?',
+        'What does the non-compete clause say?',
+        'What did the witnesses say?',
+      ],
+    };
+
+    let cases = [];
+    let selectedCaseId = null;
+    let selectedCaseDetail = null;
+    let isStreaming = false;
+
+    const caseListEl = document.getElementById('case-list');
+    const casePanelEl = document.getElementById('case-panel');
+    const chatAreaEl = document.getElementById('chat-area');
+    const chipsEl = document.getElementById('suggested-chips');
+    const questionInput = document.getElementById('question-input');
+    const askBtn = document.getElementById('ask-btn');
+    const errorBanner = document.getElementById('error-banner');
+
+    function hideError() {
+      errorBanner.classList.remove('visible');
+    }
+
+    function showError() {
+      errorBanner.classList.add('visible');
+    }
+
+    function autoResizeTextarea() {
+      questionInput.style.height = 'auto';
+      questionInput.style.height = Math.min(questionInput.scrollHeight, 120) + 'px';
+    }
+
+    function createEl(tag, className, text) {
+      const el = document.createElement(tag);
+      if (className) el.className = className;
+      if (text !== undefined) el.textContent = text;
+      return el;
+    }
+
+    function renderCaseList() {
+      caseListEl.textContent = '';
+      if (cases.length === 0) {
+        const empty = createEl('div', 'sidebar-empty', 'No cases yet.');
+        caseListEl.appendChild(empty);
+        return;
+      }
+
+      cases.forEach((c) => {
+        const item = createEl('div', 'case-item' + (c.id === selectedCaseId ? ' active' : ''));
+        item.dataset.caseId = c.id;
+
+        const name = createEl('span', 'case-item-name', c.name);
+        const count = createEl('span', 'case-item-count', String(c.document_count));
+        item.appendChild(name);
+        item.appendChild(count);
+
+        item.addEventListener('click', () => selectCase(c.id));
+        caseListEl.appendChild(item);
+      });
+    }
+
+    function renderSuggestedChips(caseType) {
+      chipsEl.textContent = '';
+      const questions = SUGGESTED[caseType] || SUGGESTED['NDA'];
+      questions.forEach((q) => {
+        const chip = createEl('button', 'chip', q);
+        chip.type = 'button';
+        chip.addEventListener('click', () => {
+          questionInput.value = q;
+          autoResizeTextarea();
+          submitQuestion();
+        });
+        chipsEl.appendChild(chip);
+      });
+    }
+
+    function renderCasePanel(detail) {
+      casePanelEl.textContent = '';
+
+      const header = createEl('div', 'case-header');
+      const h2 = createEl('h2', null, detail.name);
+      const meta = createEl(
+        'div',
+        'case-meta',
+        `${detail.document_count} documents · ${detail.case_type} · ${detail.status}`
+      );
+      header.appendChild(h2);
+      header.appendChild(meta);
+      casePanelEl.appendChild(header);
+
+      const label = createEl('div', 'section-label', 'Documents in this case');
+      casePanelEl.appendChild(label);
+
+      if (!detail.documents || detail.documents.length === 0) {
+        casePanelEl.appendChild(createEl('p', 'empty-state', 'No documents in this case yet.'));
+        return;
+      }
+
+      const list = createEl('ul', 'doc-list');
+      detail.documents.forEach((doc) => {
+        const li = createEl('li', null, '📄 ' + doc.original_filename);
+        list.appendChild(li);
+      });
+      casePanelEl.appendChild(list);
+    }
+
+    async function loadCases() {
+      hideError();
+      const res = await fetch('/cases');
+      if (!res.ok) { showError(); return; }
+      const data = await res.json();
+      cases = (data.cases || []).filter((c) => DEMO_CASE_NAMES.has(c.name));
+      renderCaseList();
+      if (cases.length > 0 && !selectedCaseId) {
+        await selectCase(cases[0].id);
+      }
+    }
+
+    async function selectCase(caseId) {
+      hideError();
+      selectedCaseId = caseId;
+      chatAreaEl.textContent = '';
+      renderCaseList();
+
+      const res = await fetch(`/cases/${caseId}`);
+      if (!res.ok) { showError(); return; }
+      selectedCaseDetail = await res.json();
+      renderCasePanel(selectedCaseDetail);
+      renderSuggestedChips(selectedCaseDetail.case_type);
+
+      questionInput.disabled = isStreaming;
+      askBtn.disabled = isStreaming;
+      if (!isStreaming) questionInput.focus();
+    }
+
+    function appendUserMessage(text) {
+      const msg = createEl('div', 'message user', text);
+      chatAreaEl.appendChild(msg);
+      chatAreaEl.scrollTop = chatAreaEl.scrollHeight;
+    }
+
+    function appendThinking() {
+      const el = createEl('div', 'thinking');
+      el.id = 'thinking-indicator';
+      const span = createEl('span', null, 'LegalMind is thinking');
+      const dots = createEl('span', 'dots');
+      el.appendChild(span);
+      el.appendChild(dots);
+      chatAreaEl.appendChild(el);
+      chatAreaEl.scrollTop = chatAreaEl.scrollHeight;
+      return el;
+    }
+
+    function removeThinking() {
+      const el = document.getElementById('thinking-indicator');
+      if (el) el.remove();
+    }
+
+    function renderCitations(container, citations) {
+      const wrap = createEl('div', 'citations');
+      citations.forEach((c) => {
+        const pill = createEl(
+          'span',
+          'citation-pill',
+          `📄 ${c.filename} · Page ${c.page}`
+        );
+        wrap.appendChild(pill);
+      });
+      container.parentNode.insertBefore(wrap, container.nextSibling);
+    }
+
+    async function submitQuestion() {
+      const question = questionInput.value.trim();
+      if (!question || !selectedCaseId || isStreaming) return;
+
+      hideError();
+      isStreaming = true;
+      questionInput.disabled = true;
+      askBtn.disabled = true;
+
+      appendUserMessage(question);
+      questionInput.value = '';
+      autoResizeTextarea();
+      appendThinking();
+
+      let assistantEl = null;
+      let citations = [];
+
+      try {
+        const res = await fetch('/query/stream', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            question,
+            case_id: selectedCaseId,
+            tenant_id: 'default',
+          }),
+        });
+
+        if (!res.ok) {
+          removeThinking();
+          showError();
+          return;
+        }
+
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = '';
+
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+
+          buffer += decoder.decode(value, { stream: true });
+          const lines = buffer.split('\n');
+          buffer = lines.pop() || '';
+
+          for (const line of lines) {
+            if (!line.startsWith('data: ')) continue;
+            let payload;
+            try {
+              payload = JSON.parse(line.slice(6));
+            } catch {
+              continue;
+            }
+
+            if (payload.token) {
+              if (!assistantEl) {
+                removeThinking();
+                assistantEl = createEl('div', 'message assistant', '');
+                chatAreaEl.appendChild(assistantEl);
+              }
+              assistantEl.textContent += payload.token;
+              chatAreaEl.scrollTop = chatAreaEl.scrollHeight;
+            }
+
+            if (payload.done && payload.citations) {
+              citations = payload.citations;
+            }
+          }
+        }
+
+        if (assistantEl && citations.length > 0) {
+          renderCitations(assistantEl, citations);
+        }
+
+        if (!assistantEl) {
+          removeThinking();
+          showError();
+        }
+      } catch {
+        removeThinking();
+        showError();
+      } finally {
+        isStreaming = false;
+        questionInput.disabled = false;
+        askBtn.disabled = false;
+        questionInput.focus();
+      }
+    }
+
+    askBtn.addEventListener('click', submitQuestion);
+
+    questionInput.addEventListener('input', autoResizeTextarea);
+
+    questionInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        submitQuestion();
+      }
+    });
+
+    loadCases();
+  </script>
+</body>
+</html>

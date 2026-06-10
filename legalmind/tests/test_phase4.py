@@ -8,6 +8,7 @@ from sqlalchemy import select
 
 from app.database import AsyncSessionLocal
 from app.main import app, lifespan
+from tests.conftest import create_test_case
 from app.models.query_log import QueryLog
 from app.services.reranker import init_reranker, rerank
 
@@ -25,26 +26,32 @@ async def http_client():
 
 @pytest.fixture
 async def ensure_document_uploaded(http_client: AsyncClient):
-    list_response = await http_client.get("/documents")
+    case_id = await create_test_case(http_client, name="Query Test Case")
+    list_response = await http_client.get("/documents", params={"case_id": case_id})
     if list_response.json()["total"] > 0:
-        return
+        return case_id
 
     sample_pdf = sorted(SAMPLE_PDF_DIR.glob("*.pdf"), key=lambda p: p.stat().st_size)[0]
     with sample_pdf.open("rb") as pdf_file:
         response = await http_client.post(
             "/documents/upload",
+            data={"case_id": case_id},
             files={"file": (sample_pdf.name, pdf_file, "application/pdf")},
         )
     assert response.status_code == 200
+    return case_id
 
 
 @pytest.mark.asyncio
 async def test_1_reranker_output_is_correct():
-    """Reranker returns top 5 results sorted by score descending."""
+    """Reranker returns top 5 results with document diversity via MMR."""
     init_reranker()
     query = "termination notice period"
     candidates = [
-        {"text": f"Clause {i}: termination requires {30 - i} days notice."}
+        {
+            "text": f"Clause {i}: termination requires {30 - i} days notice.",
+            "document_id": f"doc-{i % 3}",
+        }
         for i in range(10)
     ]
     results = await rerank(query, candidates, top_k=5)
@@ -52,15 +59,17 @@ async def test_1_reranker_output_is_correct():
     assert len(results) == 5
     scores = [result["score"] for result in results]
     assert all(isinstance(score, float) for score in scores)
-    assert scores == sorted(scores, reverse=True)
+    doc_ids = [result["document_id"] for result in results]
+    assert len(set(doc_ids)) >= 3
 
 
 @pytest.mark.asyncio
 async def test_2_query_returns_valid_response(http_client: AsyncClient, ensure_document_uploaded):
     """POST /query returns answer with citations."""
+    case_id = ensure_document_uploaded
     response = await http_client.post(
         "/query",
-        json={"question": "What are the termination clauses?"},
+        json={"question": "What are the termination clauses?", "case_id": case_id},
     )
     assert response.status_code == 200
     data = response.json()
@@ -77,10 +86,11 @@ async def test_2_query_returns_valid_response(http_client: AsyncClient, ensure_d
 @pytest.mark.asyncio
 async def test_3_query_stream_streams_tokens(http_client: AsyncClient, ensure_document_uploaded):
     """POST /query/stream returns SSE tokens and final citations."""
+    case_id = ensure_document_uploaded
     async with http_client.stream(
         "POST",
         "/query/stream",
-        json={"question": "What confidentiality obligations apply?"},
+        json={"question": "What confidentiality obligations apply?", "case_id": case_id},
     ) as response:
         assert response.status_code == 200
         assert "text/event-stream" in response.headers.get("content-type", "")
@@ -104,8 +114,9 @@ async def test_3_query_stream_streams_tokens(http_client: AsyncClient, ensure_do
 @pytest.mark.asyncio
 async def test_4_query_log_is_persisted(http_client: AsyncClient, ensure_document_uploaded):
     """Query log record is saved after POST /query."""
+    case_id = ensure_document_uploaded
     question = f"What governing law applies to this agreement? ({uuid.uuid4()})"
-    await http_client.post("/query", json={"question": question})
+    await http_client.post("/query", json={"question": question, "case_id": case_id})
 
     async with AsyncSessionLocal() as session:
         result = await session.execute(
@@ -131,6 +142,7 @@ async def test_5_metrics_returns_correct_schema(http_client: AsyncClient, ensure
 
     required_fields = [
         "total_documents",
+        "total_cases",
         "total_queries",
         "avg_retrieval_latency_ms",
         "avg_total_latency_ms",
@@ -147,11 +159,15 @@ async def test_5_metrics_returns_correct_schema(http_client: AsyncClient, ensure
 @pytest.mark.asyncio
 async def test_6_query_unrelated_returns_graceful_response(http_client: AsyncClient):
     """Unrelated query returns graceful not-found style answer."""
+    case_id = await create_test_case(http_client, name="Empty Query Case")
     response = await http_client.post(
         "/query",
-        json={"question": "What is the capital of Mongolia?"},
+        json={"question": "What is the capital of Mongolia?", "case_id": case_id},
     )
     assert response.status_code == 200
     data = response.json()
-    assert "could not find this information" in data["answer"].lower()
+    answer_lower = data["answer"].lower()
+    assert "relevant" in answer_lower
+    assert "doesn't appear to be" in answer_lower or "not relevant" in answer_lower
     assert data["citations"] == []
+    assert data["llm_latency_ms"] == 0

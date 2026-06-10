@@ -1,9 +1,11 @@
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 from loguru import logger
 from sqlalchemy import text
 
@@ -11,13 +13,16 @@ from app.config import get_settings
 from app.database import engine
 from app.logging_config import configure_logging
 from app.middleware import RequestLoggingMiddleware
-from app.routers import documents, health, query
+from app.routers import cases, documents, health, query
 from app.services.embedder import init_embedder
 from app.services.reranker import init_reranker
-from app.services.vector_store import ensure_hybrid_collection
+from app.services.vector_store import ensure_hybrid_collection, ensure_payload_indexes
 
 configure_logging()
 settings = get_settings()
+
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+FRONTEND_DIR = PROJECT_ROOT / "frontend"
 
 
 @asynccontextmanager
@@ -29,6 +34,7 @@ async def lifespan(app: FastAPI):
     logger.info("PostgreSQL connected")
 
     ensure_hybrid_collection()
+    ensure_payload_indexes()
     logger.info("Qdrant connected")
 
     init_embedder()
@@ -46,7 +52,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title="LegalMind RAG API",
     description="Legal document RAG API with hybrid search and citations",
-    version="0.1.0",
+    version="0.2.0",
     lifespan=lifespan,
 )
 
@@ -87,6 +93,19 @@ async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONR
     )
 
 
+if FRONTEND_DIR.exists():
+    app.mount("/static", StaticFiles(directory=str(FRONTEND_DIR)), name="static")
+
+
+@app.get("/")
+async def serve_ui():
+    index_path = FRONTEND_DIR / "index.html"
+    if not index_path.exists():
+        raise HTTPException(status_code=404, detail="UI not found")
+    return FileResponse(index_path)
+
+
 app.include_router(health.router)
+app.include_router(cases.router)
 app.include_router(documents.router)
 app.include_router(query.router)
