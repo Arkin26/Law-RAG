@@ -142,22 +142,54 @@ PostgreSQL is exposed on host port `5433` to avoid conflicts with existing local
 pytest tests/ -v
 ```
 
-## Railway Deployment
+## Railway Deployment (free-tier stack)
 
-1. Push repository to GitHub.
-2. Create Railway project from repo.
-3. Add PostgreSQL plugin.
-4. Add Qdrant service (Railway template).
+Run **one** service on Railway and use free external databases to avoid extra Railway costs.
+
+| Service | Provider | Cost |
+|---|---|---|
+| API + ML models | Railway (trial $5 credit, or Hobby $5/mo) | ~$5/mo after trial |
+| PostgreSQL | [Neon](https://neon.tech) free tier | $0 |
+| Vector DB | [Qdrant Cloud](https://cloud.qdrant.io) free cluster | $0 |
+| LLM | Groq free tier | $0 |
+
+### 1. Neon (Postgres)
+
+1. Create a free project at [neon.tech](https://neon.tech).
+2. Copy the connection string (`postgresql://...`).
+3. Railway will auto-convert it to `postgresql+asyncpg://` at runtime.
+
+### 2. Qdrant Cloud (vectors)
+
+1. Create a free 1 GB cluster at [cloud.qdrant.io](https://cloud.qdrant.io).
+2. Copy the cluster URL and API key.
+
+### 3. Railway (API only)
+
+1. Push this repo to GitHub.
+2. Create a Railway project → **Deploy from GitHub** → select the repo.
+3. Set **Root Directory** to `legalmind`.
+4. In service **Settings → Resources**, set memory to **1 GB** (free-tier limit).
 5. Set environment variables:
-   - `GROQ_API_KEY`
-   - `DATABASE_URL` (Railway Postgres)
-   - `QDRANT_URL` (Railway Qdrant)
-   - `JWT_SECRET`
-   - `ENVIRONMENT=production`
-   - `STORAGE_PATH=/app/storage/pdfs`
-6. Deploy and verify `/health`.
 
-`railway.toml` runs migrations before app startup.
+```
+GROQ_API_KEY=<your groq key>
+DATABASE_URL=<neon connection string>
+QDRANT_URL=<qdrant cloud url>
+QDRANT_API_KEY=<qdrant cloud api key>
+JWT_SECRET=<random string>
+ENVIRONMENT=production
+STORAGE_PATH=/app/storage/pdfs
+SEED_ON_STARTUP=true
+LOW_MEMORY_MODE=true
+```
+
+`LOW_MEMORY_MODE=true` skips the cross-encoder reranker (~400 MB saved) and uses hybrid retrieval scores instead. Quality is slightly lower but fine for demos; set to `false` if you upgrade to 2 GB RAM.
+
+6. Deploy and verify `GET /health` returns `status: ok`.
+7. After first deploy, set `SEED_ON_STARTUP=false` (seed script is idempotent but slow on every boot).
+
+`railway.toml` runs Alembic migrations before startup. Do **not** add Railway Postgres or Qdrant plugins — that burns credits on 3 always-on services.
 
 ## Example API Calls
 

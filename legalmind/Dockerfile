@@ -10,5 +10,11 @@ RUN python -c "from sentence_transformers import SentenceTransformer; SentenceTr
 RUN python -c "from sentence_transformers import CrossEncoder; CrossEncoder('cross-encoder/ms-marco-MiniLM-L-6-v2')"
 
 COPY . .
+RUN chmod +x scripts/railway_start.sh
+
+ENV OMP_NUM_THREADS=1 \
+    TOKENIZERS_PARALLELISM=false \
+    PYTHONUNBUFFERED=1
+
 EXPOSE 8000
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["sh", "scripts/railway_start.sh"]

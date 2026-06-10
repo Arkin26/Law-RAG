@@ -40,8 +40,11 @@ async def lifespan(app: FastAPI):
     init_embedder()
     logger.info("Embedding model loaded")
 
-    init_reranker()
-    logger.info("Reranker model loaded")
+    if settings.low_memory_mode:
+        logger.info("Low-memory mode: skipping cross-encoder reranker")
+    else:
+        init_reranker()
+        logger.info("Reranker model loaded")
 
     yield
 

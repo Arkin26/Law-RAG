@@ -31,7 +31,10 @@ PREFLIGHT_TOP_K = 3
 
 
 def get_qdrant_client() -> QdrantClient:
-    return QdrantClient(url=settings.qdrant_url)
+    kwargs: dict[str, str] = {"url": settings.qdrant_url}
+    if settings.qdrant_api_key:
+        kwargs["api_key"] = settings.qdrant_api_key
+    return QdrantClient(**kwargs)
 
 
 def ensure_hybrid_collection() -> None:

@@ -7,14 +7,16 @@ from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import async_engine_from_config
 
 from app.config import get_settings
-from app.database import Base
+from app.database import Base, normalize_database_url
 import app.models.case  # noqa: F401
 import app.models.document  # noqa: F401
 import app.models.query_log  # noqa: F401
 
 config = context.config
 settings = get_settings()
-config.set_main_option("sqlalchemy.url", settings.database_url)
+config.set_main_option(
+    "sqlalchemy.url", normalize_database_url(settings.database_url)
+)
 
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)

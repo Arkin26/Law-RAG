@@ -1,6 +1,5 @@
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
-from qdrant_client import QdrantClient
 from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -9,6 +8,7 @@ from app.database import engine, get_db
 from app.models.case import Case
 from app.models.document import Document
 from app.models.query_log import QueryLog
+from app.services.vector_store import get_qdrant_client
 
 router = APIRouter(tags=["health"])
 settings = get_settings()
@@ -41,7 +41,7 @@ async def _check_postgres() -> str:
 
 def _check_qdrant() -> str:
     try:
-        client = QdrantClient(url=settings.qdrant_url)
+        client = get_qdrant_client()
         client.get_collections()
         return "connected"
     except Exception:
@@ -93,7 +93,7 @@ async def metrics(db: AsyncSession = Depends(get_db)) -> MetricsResponse:
         await db.execute(select(func.coalesce(func.sum(Document.chunk_count), 0)))
     ).scalar_one()
 
-    client = QdrantClient(url=settings.qdrant_url)
+    client = get_qdrant_client()
     try:
         qdrant_points = client.count(
             collection_name=settings.qdrant_collection, exact=True

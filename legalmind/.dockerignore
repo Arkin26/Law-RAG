@@ -1,0 +1,17 @@
+.venv/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.env
+.env.*
+!.env.example
+storage/pdfs/*
+!storage/pdfs/sample_docs/
+docs/
+tests/
+.git/
+.gitignore
+.DS_Store
+*.md
+!README.md
